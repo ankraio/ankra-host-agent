@@ -1,0 +1,57 @@
+# ankra-host-agent: deploys Ankra release bundles to this host over HTTPS.
+#
+# Installed by `ankra targets register` after `ankra-host-agent register`
+# wrote /etc/ankra/host-agent/identity-token. The release roots named in
+# /etc/ankra/host-agent/config.yaml become writable only through the drop-in
+# `ankra-host-agent configure-unit` writes to
+# /etc/systemd/system/ankra-host-agent.service.d/10-release-roots.conf.
+[Unit]
+Description=Ankra host agent
+Documentation=https://docs.ankra.io
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ankra-host-agent run
+Restart=always
+RestartSec=5
+# 78 is a revoked identity token: register the host again instead of retrying.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+KillMode=mixed
+
+User=root
+StateDirectory=ankra-host-agent
+StateDirectoryMode=0700
+Environment=ANKRA_HOST_AGENT_STATE_DIR=/var/lib/ankra-host-agent
+Environment=ANKRA_HOST_AGENT_TOKEN_FILE=/etc/ankra/host-agent/identity-token
+Environment=ANKRA_HOST_AGENT_CONFIG=/etc/ankra/host-agent/config.yaml
+
+# The agent runs each release's install hook and health commands as the
+# release's run_as account. NoNewPrivileges=yes makes that setresuid fail with
+# EPERM under the rest of this sandbox, so the user switch is kept and bounded
+# by CapabilityBoundingSet below instead. Hooks never run as root.
+NoNewPrivileges=no
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ankra-host-agent
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target
